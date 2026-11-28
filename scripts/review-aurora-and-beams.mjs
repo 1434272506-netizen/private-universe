@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {AdditiveBlending} from 'three';
@@ -12,7 +13,7 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => {if(m.type()==='error')errors.push(m.text());});
   await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:5173/');
-  await page.locator('#enter-direct').click({timeout: 90000});
+  await waitForOfflineGarden(page);
 
   // 1. 验证 Day 模式下丁达尔神圣光束 (Volumetric God Rays) 激活
   const dayBeams = await page.evaluate(() => {

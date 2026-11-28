@@ -38,6 +38,7 @@ import '../playful-garden.css';
 
 const $=selector=>document.querySelector(selector);
 const app=$('#app'),canvasUI=$('#garden-ui'),invitation=$('#invitation');
+let cloudGate;
 const motionQuery=matchMedia('(prefers-reduced-motion: reduce)');
 let reducedMotion=motionQuery.matches;
 const time={value:0},scene=new THREE.Scene();
@@ -301,7 +302,7 @@ function finishIntro(smooth=true,direct=false){
   canvas.focus({preventScroll:true});
 }
 function enter(direct=false){
-  if(!ready||phase!=='invitation')return;
+  if(!ready||phase!=='invitation'||(__GARDEN_CLOUD__&&!cloudGate?.canEnter()))return;
   const input=$('#passphrase-input'),value=input.value.trim();
   if(openingPassphrase&&value!==openingPassphrase&&(!openingFallback||value!==openingFallback)){
     $('#passphrase-form').hidden=false;$('#wax-seal').setAttribute('aria-expanded','true');
@@ -348,8 +349,9 @@ function showStory(kind){
   if(kind==='ribbon')ribbonPresentation=presentRibbon(dialog,{x:(point.x*.5+.5)*innerWidth,y:(-.5*point.y+.5)*innerHeight},{reducedMotion});
   dialog.querySelector('.close-story').focus({preventScroll:true});
 }
+function canDiscover(){return phase==='exploring'&&!activeDialog&&!closing&&!contentEditorOpen&&!pendingPlacement;}
 function discover(kind){
-  if(phase!=='exploring'||activeDialog||closing||contentEditorOpen||pendingPlacement)return;
+  if(!canDiscover())return;
   clearPetals();setTour(false);telescopeGaze.hidden=true;
   if(kind==='snowman'||kind==='hot-cocoa'){
     if(romantic.activate(kind)){requestSceneFrame();if(kind==='snowman')announce('小雪人晃了晃，送你三颗粉色的心。');}
@@ -396,11 +398,13 @@ async function closeStory(){
   updateAtmosphereVisibility();
   returnToGarden();$('#help-toggle').focus({preventScroll:true});
 }
-prepareStories();
-prepareContentEditor({
-  onChange:prepareStories,
+const editorOptions={
   onOpen:()=>openPanel('content'),onClose:()=>closePanel('content')
-});
+};
+if(!__GARDEN_CLOUD__){
+  prepareStories();
+  prepareContentEditor({...editorOptions,onChange:prepareStories});
+}
 const gardenAudio=prepareGardenAudio({onOpen:()=>openPanel('sound'),onClose:()=>closePanel('sound'),
   seasons,camera,nightWeight:()=>benchTime.nightWeight});
 const isNight=()=>canvasUI.dataset.atmosphere==='night';
@@ -461,7 +465,7 @@ const scenicTour=createScenicTour({camera,controls,moveTo,frame,
 });
 $('#tour-next').addEventListener('click',()=>scenicTour.next());
 const milestone=makeMilestone(island,{moveTo,frame,onOpen:()=>openPanel('anniversary'),onClose:()=>closePanel('anniversary'),stargaze:gazing.enter,currentView:()=>currentView});
-const surprises=prepareSurprises({
+const surpriseOptions={
   onOpen:()=>openPanel('surprises'),onClose:()=>closePanel('surprises'),requestPlacement,
   onWorldChange:(records,event)=>{
     surpriseWorld.sync(records,event);
@@ -472,7 +476,8 @@ const surprises=prepareSurprises({
     }
     requestSceneFrame();
   }
-});
+};
+let surprises=__GARDEN_CLOUD__?null:prepareSurprises(surpriseOptions);
 const placementHint=document.createElement('aside');placementHint.id='placement-hint';placementHint.hidden=true;placementHint.setAttribute('role','status');
 const placementText=document.createElement('p');placementText.textContent='轻点草地，放下这份惊喜。拖动仍可环绕花园。';
 const placementCancel=document.createElement('button');placementCancel.type='button';placementCancel.textContent='取消选址';placementCancel.addEventListener('click',()=>finishPlacement(null));
@@ -493,9 +498,14 @@ for(const dialog of document.querySelectorAll('.story-dialog')){
   dialog.addEventListener('cancel',event=>{event.preventDefault();closeStory();});
   dialog.addEventListener('click',event=>{if(event.target===dialog)closeStory();});
 }
-$('#wax-seal').addEventListener('click',()=>{
-  $('#passphrase-form').hidden=false;$('#wax-seal').setAttribute('aria-expanded','true');$('#passphrase-input').focus();
-});
+function revealRitual(){
+  const form=$('#passphrase-form'),input=$('#passphrase-input');
+  $('#wax-seal').setAttribute('aria-expanded','true');
+  if(!form.hidden)return;
+  form.hidden=false;
+  (input.hidden?$('#enter'):input).focus();
+}
+$('#wax-seal').addEventListener('click',()=>{if(!cloudGate||cloudGate.onSeal())revealRitual();});
 $('#passphrase-form').addEventListener('submit',event=>{event.preventDefault();enter(false);});
 $('#passphrase-input').addEventListener('input',()=>{$('#passphrase-input').removeAttribute('aria-invalid');$('#passphrase-error').hidden=true;});
 $('#enter-direct').addEventListener('click',()=>enter(true));
@@ -517,7 +527,13 @@ document.querySelectorAll('[data-place]').forEach(button=>button.addEventListene
 $('#replay').addEventListener('click',()=>{
   clearPetals();gardenAudio.stop();intro=null;$('#skip-intro').hidden=true;
   closeHelp();savedView=null;pendingStory=null;activePlace=null;flight=null;setTour(false);props.setMailboxOpen(false,{immediate:reducedMotion});shadowUntil=elapsed+1.6;
-  $('#return-view').hidden=true;frame('hero',true);
+  $('#return-view').hidden=true;frame('hero',false);
+  setPhase('invitation');controls.enabled=false;invitation.classList.remove('is-leaving');invitation.inert=false;
+  const seal=$('#wax-seal'),input=$('#passphrase-input');
+  $('#passphrase-form').hidden=true;$('#passphrase-error').hidden=true;
+  input.value='';input.hidden=!openingPassphrase;input.removeAttribute('aria-invalid');
+  seal.closest('.wax-seal-container').hidden=false;
+  seal.setAttribute('aria-expanded','false');seal.focus({preventScroll:true});
 });
 document.addEventListener('pointerdown',event=>{if(!$('#help-panel').contains(event.target)&&!$('#help-toggle').contains(event.target))closeHelp();});
 if(!document.fullscreenEnabled)$('#fullscreen').hidden=true;
@@ -704,6 +720,27 @@ canvas.addEventListener('pointerleave',()=>{cancelHover();hideHint();gazing.hove
 const queryView=new URLSearchParams(location.search).get('view');
 frame(queryView||'hero');
 const yardButton=$('[data-place="snow-yard"]');
+function captureSharedScene(kind){
+  return {
+    kind,atmosphere:kind==='view'?(canvasUI.dataset.atmosphere||'day'):'night',
+    season:seasons.getSeason(),snow:seasons.getSnowForm(),blizzard:seasons.getBlizzard()
+  };
+}
+function playSharedScene(shared){
+  if(phase!=='exploring'||activeDialog||contentEditorOpen||pendingPlacement)return false;
+  if(shared.kind==='view'){
+    if(seasons.getBlizzard()&&!shared.blizzard)seasons.setBlizzard(false);
+    seasons.setSeason(shared.season,shared.snow);
+    if(shared.blizzard)seasons.setBlizzard(true);
+    $(`[data-atmo="${shared.atmosphere}"]`).click();requestSceneFrame();
+    return true;
+  }
+  if(gazing.active||(shared.kind==='fireworks'&&fireworks.group.visible))return false;
+  if(canvasUI.dataset.atmosphere!=='night')$('[data-atmo="night"]').click();
+  const played=shared.kind==='fireworks'?fireworks.launch(camera,{reducedMotion,pattern:'heart'}):romantic.triggerWish(camera);
+  if(played){requestSceneFrame();if(shared.kind==='fireworks')announce('两个人约好的烟花，亮在夜空。');}
+  return played;
+}
 let sceneDisposed=false,animationFrame;
 function animate(now){
   if(sceneDisposed)return;
@@ -790,11 +827,37 @@ function animate(now){
   lighting.render(delta);
   renderCount++;sceneFrameRequested=false;
   if(!ready){
-    ready=true;document.documentElement.dataset.sceneReady='true';$('#loading').classList.add('is-ready');$('#enter').disabled=false;$('#wax-seal').disabled=false;$('#enter-direct').hidden=false;
-    enter(true);
+    ready=true;document.documentElement.dataset.sceneReady='true';$('#loading').classList.add('is-ready');$('#enter').disabled=false;
+    if(cloudGate)cloudGate.sceneReady();
+    else{
+      $('#wax-seal').disabled=false;$('#enter-direct').hidden=false;
+      if(openingPassphrase)$('#wax-seal').closest('.wax-seal-container').hidden=false;
+      else enter(true);
+    }
   }
 }
-await Promise.all([renderer.compileAsync(scene,camera),gardenAudio.ready]);
+async function setupCloud(){
+  const [{prepareCloudGarden},{prepareTodos}]=await Promise.all([import('../cloud/garden-cloud.js'),import('../ui/todos.js')]);
+  cloudGate=prepareCloudGarden({
+    openingPassphrase,revealRitual,closeHelp,
+    captureScene:captureSharedScene,playScene:playSharedScene,
+    navigate(place){
+      if(!canDiscover())return false;
+      if(gazing.active)gazing.leave();
+      discover(place);
+      return true;
+    },
+    mount(workspace,profile){
+      prepareContentEditor({
+        ...editorOptions,shared:workspace.content,profile,
+        onChange:content=>prepareStories(content,{shared:true,readingScope:profile.id})
+      });
+      surprises=prepareSurprises({...surpriseOptions,shared:workspace.surprises,profile});
+      prepareTodos(workspace.todos);
+    }
+  });
+}
+await Promise.all([renderer.compileAsync(scene,camera),gardenAudio.ready,__GARDEN_CLOUD__&&setupCloud()]);
 renderer.shadowMap.needsUpdate=true;lastFrame=performance.now();animationFrame=requestAnimationFrame(animate);
 function dispose(){
   if(sceneDisposed)return;
@@ -849,4 +912,4 @@ if(import.meta.env.DEV)window.__PU={
   getAtmosphere(){return $('#garden-ui').dataset.atmosphere||'day';},
   cabin,ribbonTouchTargets,koi,fireworks,launchFireworks,seasons,islandEcology,romantic,
   get ribbonGuideDiagnostics(){return {opened:ribbonOpened,letterOpened,shown:ribbonReminderShown,exploreTime:ribbonExploreTime,active:!!petalGuide};},
-  hoverDiagnostics,neuralFireflies,ground,inside,scenicTour,presets,estateFeatures,gazing,creekEcology,creekRipples,meadow,butterflies,camera,controls,renderer,frame,statistics,waterStatistics,points,target,scene,props,anchors,treeAsset,lighting,occluders,interactive,discover,enter,returnToGarden,surpriseWorld,surprises,gardenAudio,listeningPlayer,archiveBook,get placementPending(){return Boolean(pendingPlacement);},get currentView(){return currentView;},get flying(){return !!flight||!!intro;},get phase(){return phase;},get activePlace(){return activePlace;},get overlayRenderPaused(){return overlayRenderPaused;},get renderCount(){return renderCount;},get sceneTime(){return elapsed;}};
+  hoverDiagnostics,neuralFireflies,ground,inside,scenicTour,presets,estateFeatures,gazing,creekEcology,creekRipples,meadow,butterflies,camera,controls,renderer,frame,statistics,waterStatistics,points,target,scene,props,anchors,treeAsset,lighting,occluders,interactive,discover,enter,returnToGarden,surpriseWorld,get surprises(){return surprises;},gardenAudio,listeningPlayer,archiveBook,get placementPending(){return Boolean(pendingPlacement);},get currentView(){return currentView;},get flying(){return !!flight||!!intro;},get phase(){return phase;},get activePlace(){return activePlace;},get overlayRenderPaused(){return overlayRenderPaused;},get renderCount(){return renderCount;},get sceneTime(){return elapsed;}};

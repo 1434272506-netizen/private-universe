@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -81,7 +82,7 @@ try{
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.goto(process.env.REVIEW_URL||'http://127.0.0.1:5173/',{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await page.locator('#enter-direct').click();await page.locator('#invitation').waitFor({state:'hidden'});
+  await waitForOfflineGarden(page);await page.locator('#invitation').waitFor({state:'hidden'});
   const snapshot=()=>page.evaluate(()=>({clock:window.__PU.meadow.clock,versions:window.__PU.meadow.group.children.map(m=>m.instanceMatrix.version),butterflies:window.__PU.butterflies.getState()}));
   await check('Real WebGL habitat renders, butterflies take flight and screenshots show creek detail',async()=>{
     await page.waitForFunction(()=>window.__PU.butterflies.getState().states.some(b=>b.state==='flying'),null,{timeout:20000});

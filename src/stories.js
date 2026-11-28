@@ -2,12 +2,12 @@ import {memories as suppliedMemories,letters as suppliedLetters} from './persona
 import './stories.css';
 import {mergeDisplayMemories,photoInspirations} from './memory-display.js';
 import {publicAssetURL} from './public-assets.js';
-import {isLetterRead,markLetterRead,letterReadingKey} from './letter-reading.js';
+import {createLetterReading,letterReadingKey} from './letter-reading.js';
 import './letter-reading.css';
 
 const records=value=>Array.isArray(value)?value.filter(item=>item&&typeof item==='object'&&!Array.isArray(item)):[];
 const contentText=value=>typeof value==='string'?value:typeof value==='number'?String(value):'';
-let memories=[],letters=[],storyEvents;
+let memoryEvents,letterEvents,lastMemories,lastLetters,reader,readerScope;
 
 const element=(tag,className,text)=>{
   const node=document.createElement(tag);
@@ -42,11 +42,11 @@ function photograph(memory,eager=false){
 }
 function resetScroll(dialog){dialog.scrollTop=0;}
 // Escape backs out of a detail before the garden's dialog handler closes it.
-function installDetailEscape(dialog,isDetail,back){
+function installDetailEscape(dialog,isDetail,back,signal){
   dialog.addEventListener('cancel',event=>{
     if(!isDetail())return;
     event.preventDefault();event.stopImmediatePropagation();back();
-  },{capture:true,signal:storyEvents.signal});
+  },{capture:true,signal});
 }
 
 function addContentButton(kind){
@@ -54,36 +54,39 @@ function addContentButton(kind){
     document.dispatchEvent(new CustomEvent('content-add',{detail:{kind}}));
   });
 }
-export function prepareStories(local={memories:[],letters:[]}){
-  storyEvents?.abort();storyEvents=new AbortController();
-  memories=mergeDisplayMemories(local.memories);
-
-  const seenLetterKeys = new Set();
-  const rawLetters = [...records(suppliedLetters), ...records(local.letters)];
-  letters = rawLetters.filter(l => {
-    const key = l.id || `${l.title}:${l.date}`;
-    if (!key) return true;
-    if (seenLetterKeys.has(key)) return false;
-    seenLetterKeys.add(key);
-    return true;
-  });
+export function prepareStories(local={memories:[],letters:[]},{shared=false,readingScope}={}){
   const memoryContent=document.querySelector('#memory-content'),letterContent=document.querySelector('#letter-content');
-  const rememberedPhoto={id:memoryContent.dataset.memoryId,index:Number(memoryContent.dataset.pageIndex)||0,flipped:!!memoryContent.querySelector('.photo-card-flipper.is-flipped')};
-  memoryContent.replaceChildren();letterContent.replaceChildren();
-  memoryContent.classList.remove('has-memories','is-reading-photo','is-paged-album');
-  memoryContent.setAttribute('aria-busy','false');
-  if(!memories.length){
-    memoryContent.innerHTML='<div class="empty-memory"><div class="empty-photo" aria-hidden="true"></div><p>这一段丝带，还留着空白。</p><small>还没有放入照片</small></div>';
-    memoryContent.firstElementChild.append(addContentButton('memory'));
-  }else prepareMemories(memoryContent,rememberedPhoto);
-  if(!letters.length){
-    letterContent.innerHTML='<div class="empty-letter"><div class="envelope-mark" aria-hidden="true"></div><p>信箱还空着。</p><small>这里会收好，写给彼此的信。</small></div>';
-    letterContent.firstElementChild.append(addContentButton('letter'));
-  }else prepareLetters(letterContent);
+  if(local.memories!==lastMemories||!memoryEvents){
+    lastMemories=local.memories;memoryEvents?.abort();memoryEvents=new AbortController();
+    const photos=shared?records(local.memories):mergeDisplayMemories(local.memories);
+    const remembered={id:memoryContent.dataset.memoryId,index:Number(memoryContent.dataset.pageIndex)||0,flipped:!!memoryContent.querySelector('.photo-card-flipper.is-flipped')};
+    memoryContent.replaceChildren();
+    memoryContent.classList.remove('has-memories','is-reading-photo','is-paged-album');
+    memoryContent.setAttribute('aria-busy','false');
+    if(!photos.length){
+      memoryContent.innerHTML='<div class="empty-memory"><div class="empty-photo" aria-hidden="true"></div><p>这一段丝带，还留着空白。</p><small>还没有放入照片</small></div>';
+      memoryContent.firstElementChild.append(addContentButton('memory'));
+    }else prepareMemories(memoryContent,remembered,photos,memoryEvents.signal);
+  }
+  if(local.letters!==lastLetters||!letterEvents||readingScope!==readerScope){
+    lastLetters=local.letters;letterEvents?.abort();letterEvents=new AbortController();
+    if(!reader||readingScope!==readerScope){reader=createLetterReading(readingScope);readerScope=readingScope;}
+    const seen=new Set(),letters=[];
+    for(const letter of [...(shared?[]:records(suppliedLetters)),...records(local.letters)]){
+      const key=letter.id||`${letter.title}:${letter.date}`;
+      if(!seen.has(key)){seen.add(key);letters.push(letter);}
+    }
+    const remembered=letterContent.querySelector('.single-letter')?.dataset.letterId;
+    letterContent.replaceChildren();
+    if(!letters.length){
+      letterContent.innerHTML='<div class="empty-letter"><div class="envelope-mark" aria-hidden="true"></div><p>信箱还空着。</p><small>这里会收好，写给彼此的信。</small></div>';
+      letterContent.firstElementChild.append(addContentButton('letter'));
+    }else prepareLetters(letterContent,letters,reader,remembered,letterEvents.signal);
+  }
 }
 
-function prepareMemories(root,remembered={}){
-  const dialog=root.closest('dialog'),signal=storyEvents.signal,photos=memories;
+function prepareMemories(root,remembered,photos,signal){
+  const dialog=root.closest('dialog');
   const found=remembered.id?photos.findIndex(photo=>photo.id===remembered.id):-1;
   let shown=Math.max(0,Math.min(photos.length-1,found>=0?found:remembered.index||0)),desired=shown;
   let currentPage=null,running=false,runNumber=0,animations=[],swipe=null;
@@ -119,6 +122,7 @@ function prepareMemories(root,remembered={}){
     root.dataset.pageIndex=String(shown);root.dataset.memoryId=photos[shown].id||'';
     original.hidden=true;original.removeAttribute('href');
     try{
+      if(!photos[shown].image)return;
       const url=new URL(publicAssetURL(photos[shown].image),location.href);
       if(['http:','https:','blob:'].includes(url.protocol)){original.href=url.href;original.hidden=false;}
     }catch{/* A missing picture can still show its text and navigation. */}
@@ -270,7 +274,7 @@ function prepareMemories(root,remembered={}){
   updateReading();updateButtons();pump();
 }
 
-function prepareLetters(root){
+function prepareLetters(root,letters,{isLetterRead,markLetterRead},remembered,signal){
   const dialog=root.closest('dialog');let current=-1,origin=0;
   function showEnvelopes(focus=false){
     current=-1;root.replaceChildren();
@@ -286,7 +290,7 @@ function prepareLetters(root){
       description.append(element('span','envelope-title',contentText(letter.title)||'一封信'));
       const metadata=element('span','envelope-meta');
       metadata.append(element('span','letter-reading-state',read?'已拆阅':'尚未拆阅'));
-      if(contentText(letter.from))metadata.append(element('span',null,contentText(letter.from)));
+      if(contentText(letter.from||letter.senderName))metadata.append(element('span',null,contentText(letter.from||letter.senderName)));
       metadata.append(dateLabel(letter.date));description.append(metadata);
       const arrow=element('span','envelope-arrow','↗');arrow.setAttribute('aria-hidden','true');
       open.append(seal,description,arrow);list.append(open);
@@ -294,20 +298,24 @@ function prepareLetters(root){
     root.append(element('p','collection-note','挑一封，慢慢拆开。'),element('p','mailbox-reading-note','先放还没拆过的信。拆阅状态只记在这台浏览器里。'),list);resetScroll(dialog);
     if(focus)[...list.querySelectorAll('button')].find(item=>item.dataset.letterKey===letterReadingKey(letters[origin]))?.focus({preventScroll:true});
   }
-  function showLetter(index){
+  function showLetter(index,keepReading=false){
     current=index;const letter=letters[index];root.replaceChildren();
     const remembered=markLetterRead(letter);
     const toolbar=element('nav','story-reading-tools');toolbar.setAttribute('aria-label','信件阅读');
     const back=button('← 回到信件','story-back',()=>showEnvelopes(true));toolbar.append(back);
     const article=element('article','single-letter');article.dataset.identity=letter.identity==='green'?'green':'purple';
+    if(letter.id)article.dataset.letterId=letter.id;
     article.append(element('h3',null,contentText(letter.title)||'一封信'),element('p','single-letter-body',contentText(letter.body)));
     const footer=element('footer','single-letter-signature');
     const signature=element('span');const mark=element('span',`identity-mark ${article.dataset.identity}`);mark.setAttribute('aria-hidden','true');
     signature.append(mark,document.createTextNode(contentText(letter.from)?` ${contentText(letter.from)}`:''));
     footer.append(signature,dateLabel(letter.date));article.append(footer);
-    root.append(toolbar,article);resetScroll(dialog);back.focus({preventScroll:true});
+    root.append(toolbar,article);
+    if(!keepReading){resetScroll(dialog);back.focus({preventScroll:true});}
     if(!remembered)root.append(element('p','letter-storage-note','信已打开，浏览器暂时未能保存拆阅记录。'));
   }
-  installDetailEscape(dialog,()=>current>=0,()=>showEnvelopes(true));
-  dialog.addEventListener('close',()=>showEnvelopes(),{signal:storyEvents.signal});showEnvelopes();
+  installDetailEscape(dialog,()=>current>=0,()=>showEnvelopes(true),signal);
+  dialog.addEventListener('close',()=>showEnvelopes(),{signal});
+  const found=remembered?letters.findIndex(letter=>letter.id===remembered):-1;
+  if(dialog.open&&found>=0){origin=found;showLetter(found,true);}else showEnvelopes();
 }

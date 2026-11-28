@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
@@ -96,7 +97,7 @@ try{
   page.on('pageerror',error=>errors.push(error.message));page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
   await page.goto(process.env.REVIEW_URL||'http://127.0.0.1:5173/',{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await page.locator('#enter-direct').click();await page.locator('#invitation').waitFor({state:'hidden'});
+  await waitForOfflineGarden(page);await page.locator('#invitation').waitFor({state:'hidden'});
   const snapshot=()=>page.evaluate(()=>{const m=window.__PU.scene.getObjectByName('ambient-falling-foliage');return {matrix:Array.from(m.instanceMatrix.array),version:m.instanceMatrix.version,fadeVersion:m.geometry.attributes.foliageFade.version,visible:m.visible};});
   await check('Canvas atlas contains green veined leaves, white seed fluff and white petals with no pink light',async()=>{
     const result=await page.evaluate(async()=>{

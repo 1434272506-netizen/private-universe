@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -21,11 +22,11 @@ async function scenario(photos,{motion='no-preference',width=1440,height=1000}={
   const context=await browser.newContext({viewport:{width,height},reducedMotion:motion,hasTouch:true});
   await prepareEmptyFixtureCollection(context);
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
-  await page.route('**/src/personal-content.js*',route=>route.fulfill({contentType:'text/javascript',body:`export const memories=${JSON.stringify(photos)};export const letters=[];export const providedPhotoImport=${JSON.stringify({id:providedPhotoImport.id,photos:[]})};`}));
+  await page.route('**/src/personal-content.js*',route=>route.fulfill({contentType:'text/javascript',body:`export const memories=${JSON.stringify(photos)};export const letters=[];export const photoInspirations={};export const providedPhotoImport=${JSON.stringify({id:providedPhotoImport.id,photos:[]})};`}));
   await page.route('**/fixture-paging-bad.jpg',route=>route.fulfill({contentType:'image/jpeg',body:'PAGING TEST INVALID IMAGE'}));
   await page.goto(base,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await waitForContentReady(page);await page.locator('#enter-direct').click();
+  await waitForContentReady(page);await waitForOfflineGarden(page);
   await page.locator('#help-toggle').click();await page.locator('[data-place="ribbon"]').click();
   await page.locator('#memory-dialog').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('#memory-dialog .story-surface').getAnimations({subtree:true}).every(animation=>animation.playState!=='running'&&!animation.pending));

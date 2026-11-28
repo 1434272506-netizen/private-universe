@@ -6,7 +6,7 @@
 .content-dialog{position:fixed;inset:0;margin:auto;width:100%;height:100%;max-width:100%;max-height:100%;padding:36px 24px;border:0;background:transparent;color:var(--ink);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#a7b19c transparent}
 .content-dialog[open]{display:flex;align-items:flex-start;justify-content:center}
 .content-dialog::backdrop{background:#d4ded0b3;backdrop-filter:blur(5px)}
-.editor-surface{position:relative;width:min(880px,100%);min-width:0;margin:auto;padding:40px 43px 27px;border:1px solid #fffaf0;background-color:var(--paper);background-image:repeating-linear-gradient(91deg,transparent 0 3px,#a78f6305 3px 4px),linear-gradient(115deg,#fff9,transparent 48%,#e7ddbd24);box-shadow:0 25px 85px #233a332e,0 2px 7px #38412714}
+.editor-surface{position:relative;width:min(880px,100%);min-width:0;margin:auto;padding:40px 43px 34px;border:1px solid #fffaf0;background-color:var(--paper);background-image:repeating-linear-gradient(91deg,transparent 0 3px,#a78f6305 3px 4px),linear-gradient(115deg,#fff9,transparent 48%,#e7ddbd24);box-shadow:0 25px 85px #233a332e,0 2px 7px #38412714}
 .editor-close{position:absolute;top:15px;right:16px;z-index:1}
 .editor-heading{padding-right:25px}
 .editor-heading h2{margin:11px 0 13px;font:400 27px/1.6 var(--chinese);letter-spacing:.07em}
@@ -25,7 +25,7 @@
 .editor-form .field>small,.photo-picker>small{color:var(--muted);font:10px/1.8 var(--sans);overflow-wrap:anywhere}
 .editor-form :is(input:not([type='file']),textarea,select){display:block;min-width:0;width:100%;padding:10px 11px;border:1px solid #9fa88c80;border-radius:2px;background:#fffdf6ba;color:var(--ink);font:13px/1.7 var(--sans);transition:border-color .2s,background .2s}
 .editor-form textarea{min-height:91px;resize:vertical}
-.editor-form textarea[name='body'],#letter-body{min-height:216px;font-family:var(--chinese);font-size:14px;line-height:1.95}
+.editor-form textarea[name='body'],#letter-body{min-height:176px;font-family:var(--chinese);font-size:14px;line-height:1.95}
 .editor-form :is(input,textarea,select)::placeholder{color:#858c7d;opacity:1}
 .editor-form :is(input,textarea,select):focus-visible,.content-dialog label.editor-secondary:focus-within{outline:2px solid #917ca5;outline-offset:3px;border-color:#9d8ab0;background:#fffdf8}
 .editor-form :is(input,textarea,select):disabled{opacity:.6;cursor:wait}

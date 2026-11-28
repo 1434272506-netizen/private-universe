@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -40,7 +41,7 @@ try{
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.goto(process.env.REVIEW_URL||'http://127.0.0.1:5173/',{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await page.locator('#enter-direct').click();await page.locator('#invitation').waitFor({state:'hidden'});
+  await waitForOfflineGarden(page);await page.locator('#invitation').waitFor({state:'hidden'});
   await check('Actual WebGL water curtain moves and tears below a continuous upper lip',async()=>{
     const metrics=await page.evaluate(async()=>{
       const THREE=await import('/node_modules/three/build/three.module.js'),water=await import('/src/natural/water.js'),land=await import('/src/natural/land.js');

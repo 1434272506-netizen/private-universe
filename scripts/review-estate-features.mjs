@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ try {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
   await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:5173/');
-  await page.locator('#enter-direct').click({ timeout: 90000 });
+  await waitForOfflineGarden(page);
   await page.waitForFunction(() => window.__PU && window.__PU.phase === 'exploring');
 
   // 1. 验证所有 8 大庄园核心地标构件已挂载

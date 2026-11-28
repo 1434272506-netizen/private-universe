@@ -30,6 +30,19 @@
             <button id="enter" type="submit" aria-label="确认启封" disabled>启封 ↗</button>
           </form>
           <p id="passphrase-error" class="passphrase-feedback" aria-live="polite" hidden></p>
+          <section id="garden-access" hidden>
+            <form id="garden-email-form" class="garden-auth-form" hidden>
+              <label for="garden-email">用已绑定的邮箱打开信封</label>
+              <div class="passphrase-strip"><input id="garden-email" type="email" autocomplete="email" required placeholder="你的邮箱"><button type="submit">发送验证码</button></div>
+            </form>
+            <form id="garden-code-form" class="garden-auth-form" hidden>
+              <label for="garden-code">邮件里的验证码</label>
+              <div class="passphrase-strip"><input id="garden-code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" required placeholder="输入验证码"><button type="submit">验证邮箱</button></div>
+              <div class="garden-auth-actions"><button id="garden-resend" class="quiet-button" type="button">重新发送</button><button id="garden-change-email" class="quiet-button" type="button">更换邮箱</button></div>
+            </form>
+            <p id="garden-access-status" role="status" aria-live="polite"></p>
+            <div class="garden-auth-actions"><button id="garden-retry" class="quiet-button" type="button" hidden>重新连接</button><button id="garden-return-login" class="quiet-button" type="button" hidden>更换账户</button></div>
+          </section>
           <button id="enter-direct" class="quiet-button" type="button" hidden>直接看花园</button>
         </div>
       </div>
@@ -58,6 +71,11 @@
         <dl><div><dt>拖动鼠标</dt><dd>环绕花园</dd></div><div><dt>滚动滚轮</dt><dd>靠近 / 退远</dd></div><div><dt>轻点物件</dt><dd>发现藏着的故事</dd></div><div><dt><kbd>Esc</kbd></dt><dd>回到花园</dd></div><div><dt><kbd>R</kbd></dt><dd>回到全景</dd></div></dl>
         <div class="help-places" aria-label="用键盘探索花园"><button type="button" data-place="meadow">向日葵花田 <span>↗</span></button><button type="button" data-place="swing">双人秋千 <span>↗</span></button><button type="button" data-place="picnic">草地野餐 <span>↗</span></button><button type="button" data-place="campfire">暖意篝火 <span>↗</span></button><button type="button" data-place="telescope">观星望远镜 <span>↗</span></button><button type="button" data-place="cabin">秘密木屋 <span>↗</span></button><button type="button" data-place="ribbon">看看白丝带 <span>↗</span></button><button type="button" data-place="mailbox">打开信箱 <span>↗</span></button><button type="button" data-place="bench">在长椅坐一会儿 <span>↗</span></button></div>
         <button class="quiet-button" data-place="snow-yard" type="button" hidden>去门前看看雪人 ↗</button>
+        <button id="garden-journal-access" class="quiet-button" data-place="cabin-journal" type="button" hidden>翻开今日待办 ↗</button>
+        <section id="garden-sharing" hidden>
+          <div class="garden-auth-actions"><button type="button" data-share-kind="view" class="quiet-button">共享当前景色</button><button type="button" data-share-kind="fireworks" class="quiet-button">相约烟花</button><button type="button" data-share-kind="meteor" class="quiet-button">相约流星</button></div>
+          <div class="garden-account"><span id="garden-profile"></span><button type="button" id="garden-sign-out" class="quiet-button">退出登录</button></div>
+        </section>
         <button id="replay" class="quiet-button" type="button">再看一次初见</button>
       </aside>
       <aside id="tour-status" hidden aria-live="polite"><span id="tour-chapter"></span><button id="tour-next" type="button">下一站 ↗</button></aside>
@@ -73,8 +91,21 @@
     <button id="return-view" class="return-view" type="button" hidden><span aria-hidden="true">←</span> 回到花园</button>
     <p id="scene-error" class="scene-error" role="alert" hidden></p>
     <span id="announcement" class="sr-only" role="status" aria-live="polite"></span>
+    <aside id="garden-notices" aria-label="花园通知" hidden>
+      <p id="garden-connection" role="status" hidden></p>
+      <div id="garden-feedback" role="status"></div>
+      <div id="garden-incoming" aria-live="polite"></div>
+    </aside>
     <dialog id="cabin-journal-dialog" aria-labelledby="cabin-journal-title">
-      <section class="cabin-journal-paper"><button class="journal-close" type="button" aria-label="收起手账">×</button><span class="journal-eyebrow">OUR LITTLE DAYS</span><h2 id="cabin-journal-title">今日待办</h2><p>和小猪一起守家，等某人回来 ❤️</p><span class="journal-signature">慢慢来，家里一直暖着。</span></section>
+      <section class="cabin-journal-paper">
+        <button class="journal-close" type="button" aria-label="收起手账">×</button><span class="journal-eyebrow">OUR LITTLE DAYS</span><h2 id="cabin-journal-title">今日待办</h2><p id="local-journal-entry">和小猪一起守家，等某人回来 ❤️</p>
+        <div id="shared-journal" hidden>
+          <form id="garden-todo-form"><label class="sr-only" for="garden-todo-text">共同待办事项</label><input id="garden-todo-text" required maxlength="300" placeholder="写下一件今天想做的事"><button type="submit" class="editor-secondary">添一件</button><button id="garden-todo-cancel" type="button" class="editor-secondary" hidden>取消</button></form>
+          <p id="garden-todo-feedback" role="status" aria-live="polite"></p>
+          <ul id="garden-todo-list" aria-label="共同待办"></ul>
+        </div>
+        <span class="journal-signature">慢慢来，家里一直暖着。</span>
+      </section>
     </dialog>
     <dialog id="memory-dialog" class="story-dialog" aria-labelledby="memory-title">
       <section class="ribbon-surface story-surface">
@@ -116,7 +147,7 @@
           <div class="editor-columns">
             <form id="letter-form" class="editor-form">
               <label class="field"><span>信的标题 <small>可留空</small></span><input id="letter-name" name="title" type="text" maxlength="200" placeholder="给此刻的你"></label>
-              <label class="field"><span>想对你说</span><textarea id="letter-body" name="body" rows="8" maxlength="100000" required placeholder="从这里，慢慢写。"></textarea></label>
+              <label class="field"><span>想对你说</span><textarea id="letter-body" name="body" rows="6" maxlength="100000" required placeholder="从这里，慢慢写。"></textarea></label>
               <div class="field-row"><label class="field"><span>署名 <small>可留空</small></span><input id="letter-from" name="from" type="text" maxlength="120"></label><label class="field"><span>写信日期 <small>可留空</small></span><input id="letter-date" name="date" type="date" min="0001-01-01" max="9999-12-31"></label></div>
               <label class="field"><span>信封上的颜色</span><select id="letter-identity" name="identity"><option value="purple">淡紫 · 我</option><option value="green">草绿 · 她</option></select></label>
               <div class="form-actions"><button class="editor-submit" type="submit">收进信箱 <span aria-hidden="true">↗</span></button><button id="cancel-letter-edit" class="editor-secondary" type="button" hidden>取消编辑</button></div>

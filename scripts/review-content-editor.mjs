@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -26,7 +27,7 @@ async function start(target){
   await target.goto(base,{waitUntil:'networkidle'});
   await target.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
   await waitForContentReady(target);
-  await target.locator('#enter-direct').click();
+  await waitForOfflineGarden(target);
 }
 async function openPlace(place){await page.locator('#help-toggle').click();await page.locator(`[data-place="${place}"]`).click();await page.locator(place==='ribbon'?'#memory-dialog':'#letter-dialog').waitFor({state:'visible'});}
 async function openEditor(target=page){await target.locator('#add-content').click();await target.locator('#content-dialog').waitFor({state:'visible'});}
@@ -89,14 +90,14 @@ try{
     await page.locator('#letter-tab').click();await page.locator('#letter-name').fill(title);
     await page.locator('#letter-body').fill(body);await page.locator('#letter-from').fill('自动检查身份');
     await page.locator('#letter-identity').selectOption('green');await submit(page,'letter');await saved(page,'letter','已收进本机信箱');
-    await closeEditor();await openPlace('mailbox');await page.locator('.letter-envelope').nth(staticLetters.length).click();
+    await closeEditor();await openPlace('mailbox');await page.locator('.letter-envelope').filter({hasText:title}).click();
     assert.equal(await page.locator('.single-letter-body').textContent(),body);
     assert.equal(await page.locator('.single-letter-body img').count(),0);assert.equal(await page.evaluate(()=>window.fixtureExecuted),undefined);
     assert.equal(await page.locator('.single-letter').getAttribute('data-identity'),'green');
     await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.locator('#letter-dialog').waitFor({state:'hidden'});
   });
   await check('Browser reload preserves both photograph Blob and letter',async()=>{
-    await page.reload({waitUntil:'networkidle'});await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});await page.locator('#enter-direct').click();
+    await page.reload({waitUntil:'networkidle'});await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});await waitForOfflineGarden(page);
     await waitForContentReady(page);
     await openEditor();assert.equal(await page.locator('#saved-memories .saved-item').count(),1);
     assert.ok(await page.locator('#saved-memories img').evaluate(el=>el.complete&&el.naturalWidth===1));

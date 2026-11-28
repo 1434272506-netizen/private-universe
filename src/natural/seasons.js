@@ -707,6 +707,7 @@ export function makeSeasons(scene, { camera, lighting, cabin, treeAsset } = {}) 
     return disposed ? 0 : snowBed.heightAt(x,z,snow.value*weights.w,accumulation.value);
   }
   return {update, setSeason, setBlizzard, getSeason:()=>season, getWinterWeight:()=>weights.w,
+    getSnowForm:()=>snowTo?'deep':'light',
     getBlizzard:()=>blizzard, getDeepSnow:()=>snow.value*weights.w,
     getSnowAccumulation:()=>accumulation.value, getSnowHeight, dispose};
 }

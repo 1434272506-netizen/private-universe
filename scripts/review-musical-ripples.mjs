@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {WATER_START,WATER_END} from '../src/natural/land.js';
@@ -16,7 +17,7 @@ try{
     proto.stop=function(t){window.voices.push([this.frequency.value,t-this.startedAt]);return stop.call(this,t);};
   });
   await page.goto(process.env.PREVIEW_URL||'http://127.0.0.1:5173/');
-  await page.locator('#enter-direct').click({timeout:90000});
+  await waitForOfflineGarden(page);
   await page.evaluate(()=>window.__PU.frame('creek'));
   const point=await page.evaluate(async()=>{
     const {creekX,waterY}=await import('/src/natural/land.js');

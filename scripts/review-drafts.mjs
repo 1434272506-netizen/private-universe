@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -21,12 +22,12 @@ async function launch(){
 async function start(target){
   listen(target);await target.goto(base,{waitUntil:'networkidle'});
   await target.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await waitForContentReady(target);await target.locator('#enter-direct').click();await target.locator('#add-content').click();
+  await waitForContentReady(target);await waitForOfflineGarden(target);await target.locator('#add-content').click();
 }
 async function saved(target,kind){
   await target.waitForFunction(kind=>document.querySelector(`#${kind}-draft-status`).textContent.includes('草稿已存于本机'),kind);
 }
-async function reload(target){await target.reload({waitUntil:'networkidle'});await target.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true');await waitForContentReady(target);await target.locator('#enter-direct').click();await target.locator('#add-content').click();}
+async function reload(target){await target.reload({waitUntil:'networkidle'});await target.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true');await waitForContentReady(target);await waitForOfflineGarden(target);await target.locator('#add-content').click();}
 async function readDraft(target,kind){return target.evaluate(async kind=>{
   const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('private-universe-drafts',1);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
   return new Promise((resolve,reject)=>{const transaction=db.transaction('drafts','readonly'),request=transaction.objectStore('drafts').get(kind);let data;request.onsuccess=()=>{data=request.result;};transaction.oncomplete=()=>{db.close();resolve(data);};transaction.onabort=()=>reject(transaction.error);});
@@ -57,7 +58,7 @@ try{
   await check('A synchronous input immediately followed by reload recovers its text journal',async()=>{
     await page.evaluate(()=>{const input=document.querySelector('#letter-body');input.value='DRAFT TEST 刚输入就刷新';input.dispatchEvent(new Event('input',{bubbles:true}));location.reload();});
     await page.waitForLoadState('networkidle');await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true');await waitForContentReady(page);
-    await page.locator('#enter-direct').click();await page.locator('#add-content').click();await page.locator('#letter-tab').click();
+    await waitForOfflineGarden(page);await page.locator('#add-content').click();await page.locator('#letter-tab').click();
     assert.equal(await page.locator('#letter-body').inputValue(),'DRAFT TEST 刚输入就刷新');
   });
   await check('A full isolated browser close and reopen retains the unsaved letter',async()=>{

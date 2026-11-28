@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {chromium} from 'playwright-core';
@@ -20,7 +21,7 @@ try{
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.goto(process.env.REVIEW_URL||'http://127.0.0.1:5173/',{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await page.locator('#enter-direct').click();await page.locator('#invitation').waitFor({state:'hidden'});
+  await waitForOfflineGarden(page);await page.locator('#invitation').waitFor({state:'hidden'});
   await check('Compiled shader wake coordinates match every visible stepping stone',async()=>{
     const data=await page.evaluate(()=>{
       const p=window.__PU,s=p.scene.getObjectByName('creek-surface'),u=s.material.userData.currentUniforms;

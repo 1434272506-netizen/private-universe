@@ -1,0 +1,56 @@
+#garden-access { width: min(350px, 100%); }
+.garden-auth-form { display: grid; justify-items: stretch; gap: 4px; }
+.garden-auth-form > label { font: 12px/1.6 var(--chinese); color: var(--muted); }
+.garden-auth-form .passphrase-strip { width: 100%; }
+.garden-auth-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; }
+#garden-access-status { margin: 6px 0; font: 12px/1.7 var(--chinese); color: var(--muted); }
+#garden-access-status[data-error='true'], #garden-feedback[data-error='true'], #garden-todo-feedback[data-error='true'] { color: #872e3e; }
+#app[data-cloud] .wax-envelope-card { max-width: 540px; }
+#app[data-cloud] #passphrase-form:has(input[hidden]) { width: auto; }
+#app[data-cloud] #passphrase-form:has(input[hidden]) button { padding: 10px 22px; }
+#app[data-cloud] #help-panel { width: min(312px, calc(100vw - 46px)); max-height: calc(100dvh - 105px); overflow-y: auto; }
+#garden-sharing { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+#garden-sharing .garden-auth-actions { justify-content: flex-start; }
+.garden-account { display: flex; justify-content: space-between; align-items: center; font: 12px var(--chinese); gap: 12px; }
+#garden-profile { display: flex; align-items: center; gap: 7px; overflow-wrap: anywhere; }
+#garden-profile::before { content: ''; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: #9277a9; }
+#garden-profile[data-identity='green']::before { background: #62885a; }
+#garden-notices { position: absolute; right: var(--edge); bottom: clamp(145px, 18vh, 195px); width: min(290px, calc(100vw - 2 * var(--edge))); z-index: 9; display: grid; gap: 6px; pointer-events: none; }
+.garden-toast, #garden-connection { padding: 11px 14px; margin: 0; border: 1px solid #a3aa9080; border-radius: 9px; background: #faf7eefa; color: #394739; box-shadow: 0 8px 24px #22332a26; font: 12px/1.6 var(--chinese); overflow-wrap: anywhere; animation: garden-notice-in .25s ease both; }
+.garden-toast { pointer-events: auto; }
+.garden-toast p { margin: 0; }
+.garden-toast .garden-auth-actions { justify-content: flex-start; }
+.garden-toast .quiet-button { padding-block: 5px 1px; color: #665279; }
+.garden-toast.is-dismissing { animation: garden-notice-out .2s ease both; pointer-events: none; }
+#garden-connection { justify-self: end; padding: 5px 9px; font-size: 11px; }
+@keyframes garden-notice-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes garden-notice-out { to { opacity: 0; transform: translateY(4px); } }
+#shared-journal { margin-bottom: 18px; }
+#garden-todo-form { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+#garden-todo-text { flex: 1 1 12em; min-width: 0; padding: 6px; background: #fff9; border: 1px solid #b5a17a82; border-radius: 4px; color: inherit; font: 13px var(--chinese); }
+#garden-todo-feedback { margin: 7px 0; min-height: 20px; font: 11px/1.7 var(--chinese); }
+#garden-todo-list { list-style: none; margin: 0; padding: 0; }
+#garden-todo-list li { display: flex; justify-content: space-between; align-items: start; gap: 8px; padding: 7px 0; border-bottom: 1px solid #b5a17a53; font: 13px/1.7 var(--chinese); }
+#garden-todo-list li label { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+#garden-todo-list input { accent-color: #607a59; }
+#garden-todo-list li > div { display: flex; gap: 4px; white-space: nowrap; }
+#garden-todo-list .editor-secondary { padding: 4px 6px; }
+#garden-todo-list [data-completed='true'] label span { text-decoration: line-through; color: #6e6a61; }
+#garden-todo-list .garden-todo-empty { color: #766654; font-size: 12px; }
+@media (max-width: 600px) {
+  #app[data-cloud] .wax-envelope-card { max-width: 100%; }
+  #garden-notices { width: min(242px, calc(100vw - 2 * var(--edge))); bottom: 190px; }
+}
+@media (max-height: 650px) {
+  #app[data-cloud] #invitation { padding-block: 14px; gap: 10px; }
+  #app[data-cloud] .wax-envelope-card { padding-block: 22px 12px; margin-block: 0; }
+  #app[data-cloud] .wax-envelope-card h1 { margin-block: 15px 7px; }
+  #app[data-cloud] .invitation-subtitle { margin-bottom: 12px; }
+  #app[data-cloud] .wax-seal-container { margin-top: 15px; gap: 7px; }
+  #app[data-cloud] .wax-seal-button { width: 66px; height: 64px; }
+  #app[data-cloud] .wax-envelope-card .invitation-action { margin-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garden-toast, .garden-toast.is-dismissing, #garden-connection { animation: none; }
+  .garden-toast.is-dismissing { opacity: 0; }
+}

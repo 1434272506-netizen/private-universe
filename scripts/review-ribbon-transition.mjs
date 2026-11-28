@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -61,7 +62,7 @@ async function newPage(reducedMotion='no-preference'){
   });
   await page.goto(base,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await page.locator('#enter-direct').click();
+  await waitForOfflineGarden(page);
   await page.locator('#invitation').waitFor({state:'hidden'});
   return {context,page};
 }

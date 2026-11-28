@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -34,7 +35,7 @@ try{
   await page.goto(base,{waitUntil:'networkidle'});
   const response=await responsePromise;
   const glb=await response.body();
-  await check('A real GLB 2.0 asset loads before the invitation becomes ready',async()=>{
+  await check('A real GLB 2.0 asset loads before the offline garden opens',async()=>{
     assert.equal(response.status(),200);
     assert.ok(glb.length>10000,'The asset must contain actual geometry, not an empty placeholder.');
     assert.equal(glb.readUInt32LE(0),0x46546c67,'The response must be GLB binary, not the Vite HTML fallback.');
@@ -42,7 +43,7 @@ try{
     assert.equal(glb.readUInt32LE(8),glb.length);
     await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
     assert.equal(await page.locator('#enter').isEnabled(),true);
-    assert.equal(await page.evaluate(()=>window.__PU.phase),'invitation');
+    assert.equal(await page.evaluate(()=>window.__PU.phase),'exploring');
     return {url:response.url(),bytes:glb.length};
   });
   await check('Loaded tree has real finite world bounds and geometry within the design scale',async()=>{
@@ -148,7 +149,7 @@ try{
     assert.equal(result.restored,true);
     return result;
   });
-  await page.locator('#enter-direct').click();
+  await waitForOfflineGarden(page);
   await settled();
   await page.locator('#invitation').waitFor({state:'hidden'});
   for(const view of ['hero','side','overhead','opposite']){
@@ -214,7 +215,7 @@ try{
     await page.setViewportSize({width:1920,height:1080});
     await page.locator('[data-atmo="sunset"]').click();
     await page.waitForFunction(()=>window.__PU.scene.getObjectByName('porch-warm-light').intensity>17.63);
-    await page.screenshot({path:'screenshots/07-millennial-tree-and-cabin.png',
+    await page.screenshot({path:path.join(outputDirectory,'millennial-tree-and-cabin.png'),
       style:'#garden-ui,#loading,#object-hint{visibility:hidden!important}'});
     await page.locator('[data-atmo="night"]').click();
     await page.waitForFunction(()=>window.__PU.scene.getObjectByName('porch-warm-light').intensity===28);
@@ -252,8 +253,8 @@ try{
     await recoveryResponse;
     await failurePage.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
     assert.equal(await failurePage.locator('#enter').isEnabled(),true);
-    assert.equal(await failurePage.evaluate(()=>window.__PU.phase),'invitation');
-    await failurePage.locator('#enter-direct').click();
+    assert.equal(await failurePage.evaluate(()=>window.__PU.phase),'exploring');
+    await waitForOfflineGarden(failurePage);
     await settled(failurePage);
     assert.equal(await failurePage.evaluate(()=>window.__PU.phase),'exploring');
     assert.deepEqual(failurePageErrors,[]);

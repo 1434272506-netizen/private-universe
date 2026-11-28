@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -24,12 +25,12 @@ async function check(name,run){await run();checks.push(name);console.log('PASS',
 async function start(target){
   await target.goto(base,{waitUntil:'networkidle'});
   await target.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await waitForContentReady(target);await target.locator('#enter-direct').click();
+  await waitForContentReady(target);await waitForOfflineGarden(target);
 }
 async function reload(){
   await page.reload({waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await waitForContentReady(page);await page.locator('#enter-direct').click();
+  await waitForContentReady(page);await waitForOfflineGarden(page);
 }
 async function openEditor(target=page){await target.locator('#add-content').click();await target.locator('#content-dialog').waitFor({state:'visible'});}
 async function closeEditor(target=page){await target.locator('#close-editor').click();await target.locator('#content-dialog').waitFor({state:'hidden'});}

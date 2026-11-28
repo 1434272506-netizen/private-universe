@@ -20,7 +20,12 @@ try{
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
   await waitForContentReady(page);
   await page.waitForTimeout(400);
-  await check('Invitation waits for user input after real scene readiness',async()=>{
+  await check('Offline gift opens directly after the scene is ready',async()=>{
+    assert.equal(await page.evaluate(()=>window.__PU.phase),'exploring');
+    assert.equal(await page.locator('#garden-ui').evaluate(el=>el.inert),false);
+  });
+  await page.locator('#help-toggle').click();await page.locator('#replay').click();
+  await check('Replaying the opening waits for the wax seal',async()=>{
     assert.equal(await page.locator('#enter').isEnabled(),true);assert.equal(await page.evaluate(()=>window.__PU.phase),'invitation');
     assert.equal(await page.locator('#garden-ui').evaluate(el=>el.inert),true);
   });await capture('design-invitation');
@@ -111,6 +116,7 @@ try{
   await page.emulateMedia({reducedMotion:'reduce'});await page.reload({waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true');
   await waitForContentReady(page);
+  await page.locator('#help-toggle').click();await page.locator('#replay').click();
   await page.locator('#wax-seal').click();await page.locator('#enter').click();
   await check('Reduced motion skips camera introduction',async()=>assert.equal(await page.evaluate(()=>window.__PU.phase),'exploring'));
   await page.evaluate(async()=>{window.__PU.frame('hero');await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});

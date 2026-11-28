@@ -82,19 +82,19 @@ function identifier(value,{optional=false}={}){
   return value;
 }
 
-function memoryFields(value){
+export function memoryFields(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('照片内容格式无效。');
   return {caption:text(value.caption,'照片说明',2000),alt:text(value.alt,'画面描述',500),date:date(value.date)};
 }
 
-function letterFields(value){
+export function letterFields(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('信件内容格式无效。');
   const identity=value.identity??'purple';
   if(identity!=='purple'&&identity!=='green')throw new Error('请选择紫色或绿色署名。');
   return {title:text(value.title,'信件标题',200),body:text(value.body,'信的正文',100000,{required:true}),from:text(value.from,'署名',120),date:date(value.date),identity};
 }
 
-async function validatePhoto(file){
+export async function validatePhoto(file){
   if(!(file instanceof Blob)||!file.size)throw new Error('请先选择一张照片。');
   if(!IMAGE_TYPES.has(file.type))throw new Error('请选择 JPG、PNG、WebP、GIF 或 AVIF 照片。');
   if(file.size>PHOTO_LIMIT)throw new Error('照片超过 20 MB，请缩小后再添加。');

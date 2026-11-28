@@ -3,7 +3,7 @@ import {createServer} from 'vite';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 
-const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true},
+const server=await createServer({mode:'offline',server:{host:'127.0.0.1',port:0,strictPort:true},
   define:{'import.meta.env.VITE_OPENING_PASSPHRASE':JSON.stringify('0520')}});
 await server.listen();
 const testUrl='http://127.0.0.1:'+server.httpServer.address().port+'/';

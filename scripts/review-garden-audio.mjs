@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -34,7 +35,7 @@ async function check(name,run){const result=await run();checks.push(name);if(res
 async function initialize(){
   await page.goto(base,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
-  await page.locator('#enter-direct').click();
+  await waitForOfflineGarden(page);
   // Allows this module's tests to run before the owning engine integration lands.
   if(!await page.locator('#sound-dialog').count())await page.evaluate(async()=>{window.__audioTestAPI=(await import('/src/garden-audio.js')).prepareGardenAudio();await window.__audioTestAPI.ready;});
   await page.waitForFunction(()=>document.querySelector('#sound-dialog')?.getAttribute('aria-busy')!=='true');

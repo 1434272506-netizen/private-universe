@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {AdditiveBlending} from 'three';
@@ -11,7 +12,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.goto(process.env.PREVIEW_URL||'http://127.0.0.1:5173/');
-  await page.locator('#enter-direct').click({timeout:90000});
+  await waitForOfflineGarden(page);
   // Rare pooled effects (for example the 12–24s meteor) allocate their GPU
   // buffers on first draw. Warm every authored geometry offscreen once before
   // comparing portal visits; keep the strict no-growth checks below.

@@ -1,7 +1,7 @@
 import {memoryDisplay} from './memory-display.js';
 import {loadLocalContent,saveLocalMemory,saveLocalLetter,deleteLocalContent,downloadContentBackup,restoreContentBackup} from './local-content.js';
 import {importProvidedPhotos} from './photo-import.js';
-import {stageEditorDraft,readEditorDraft,getEditorDraftRecord,writeEditorDraft,forgetEditorDraftJournal,watchEditorDrafts} from './editor-drafts.js';
+import {createEditorDraftStore} from './editor-drafts.js';
 import './content-editor.css';
 
 const $=selector=>document.querySelector(selector);
@@ -16,11 +16,29 @@ const feedback=(kind,text,error=false)=>{
   const target=$(`#${kind}-feedback`);target.textContent=text;target.dataset.error=String(error);
 };
 
-export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
+export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{},shared,profile}){
   const dialog=$('#content-dialog'),memoryForm=$('#memory-form'),letterForm=$('#letter-form');
+  const loadContent=shared?.load||loadLocalContent,saveMemory=shared?.saveMemory||saveLocalMemory;
+  const saveLetter=shared?.saveLetter||saveLocalLetter,deleteContent=shared?.remove||deleteLocalContent;
+  const {stageEditorDraft,readEditorDraft,getEditorDraftRecord,writeEditorDraft,forgetEditorDraftJournal,watchEditorDrafts}=createEditorDraftStore(profile?.id);
   let content={memories:[],letters:[]},memoryId=null,letterId=null,busy=false,previewURL=null;
   let returnFocus=null,loaded=false,tab='memory',initialization=null,draftPhoto=null,draftsInitialized=false;
   const dirty={memory:false,letter:false};
+  const requestIds={memory:null,letter:null};
+  const letterPrompt=shared?'寄给对方 ↗':'收进信箱 ↗';
+  if(shared){
+    dialog.querySelector('.editor-backup p').textContent='照片和信件保存在共同空间。此浏览器的旧版收藏可以单独导出。';
+    $('#download-content').textContent='下载旧版收藏备份 ↓';
+    $('#restore-content').hidden=true;
+    $('#saved-memories').closest('aside').setAttribute('aria-label','共同收藏的照片');
+    $('#saved-letters').closest('aside').setAttribute('aria-label','共同收藏的信件');
+    const identity=$('#letter-identity');
+    for(const option of identity.options){
+      option.defaultSelected=profile.identity_color===option.value;
+      option.textContent=option.value==='purple'?'淡紫':'草绿';
+    }
+    resetLetter();
+  }
   const drafts=Object.fromEntries(['memory','letter'].map(kind=>[kind,{revision:0,queue:Promise.resolve(),conflict:false,pending:0,failed:false,lastSequence:0,recoveryEntry:null}]));
   const draftUI={};
   for(const [kind,form] of [['memory',memoryForm],['letter',letterForm]]){
@@ -38,8 +56,12 @@ export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
   }
   function draftStatus(kind,text,error=false){draftUI[kind].status.textContent=text;draftUI[kind].status.dataset.error=String(error);}
   function captureDraft(kind){
-    return kind==='memory'?{id:memoryId,caption:$('#memory-caption').value,alt:$('#memory-alt').value,date:$('#memory-date').value,file:$('#memory-file').files[0]||draftPhoto||null}:
-      {id:letterId,title:$('#letter-name').value,body:$('#letter-body').value,from:$('#letter-from').value,date:$('#letter-date').value,identity:$('#letter-identity').value};
+    return kind==='memory'?{id:memoryId,requestId:requestIds.memory,caption:$('#memory-caption').value,alt:$('#memory-alt').value,date:$('#memory-date').value,file:$('#memory-file').files[0]||draftPhoto||null}:
+      {id:letterId,requestId:requestIds.letter,title:$('#letter-name').value,body:$('#letter-body').value,from:$('#letter-from').value,date:$('#letter-date').value,identity:$('#letter-identity').value};
+  }
+  function submission(kind,isNew){
+    if(shared&&isNew&&!requestIds[kind]){requestIds[kind]=crypto.randomUUID();persistDraft(kind);}
+    return captureDraft(kind);
   }
   function queueDraft(kind,entry){
     const state=drafts[kind];state.lastSequence=entry.sequence;state.pending++;
@@ -98,7 +120,7 @@ export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
       for(const [field,value] of Object.entries({name:payload.title,body:payload.body,from:payload.from,date:payload.date,identity:payload.identity||'purple'}))$('#letter-'+field).value=value||'';
       if(letterId){$('#cancel-letter-edit').hidden=false;letterForm.querySelector('[type=submit]').textContent='保存信件修改 ↗';}
     }
-    dirty[kind]=true;
+    requestIds[kind]=payload.requestId||null;dirty[kind]=true;
   }
   async function restoreDrafts(){
     if(draftsInitialized)return;
@@ -158,12 +180,12 @@ export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
     else preview.append(node('span',null,'让回忆有个位置'));
   }
   function resetMemory(){
-    memoryForm.reset();memoryId=null;draftPhoto=null;dirty.memory=false;$('#memory-file').required=true;
+    memoryForm.reset();memoryId=null;requestIds.memory=null;draftPhoto=null;dirty.memory=false;$('#memory-file').required=true;
     $('#cancel-memory-edit').hidden=true;memoryForm.querySelector('[type=submit]').textContent='放到白丝带上 ↗';showPreview();
   }
   function resetLetter(){
-    letterForm.reset();letterId=null;dirty.letter=false;$('#cancel-letter-edit').hidden=true;
-    letterForm.querySelector('[type=submit]').textContent='收进信箱 ↗';
+    letterForm.reset();letterId=null;requestIds.letter=null;dirty.letter=false;$('#cancel-letter-edit').hidden=true;
+    letterForm.querySelector('[type=submit]').textContent=letterPrompt;
   }
   function showSavedPhoto(){
     if(draftPhoto){showPreview();previewURL=URL.createObjectURL(draftPhoto);const image=node('img');image.src=previewURL;image.alt='草稿照片预览';$('#photo-preview').replaceChildren(image);}
@@ -207,12 +229,12 @@ export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
     if(!items.length){list.append(node('li','saved-empty',kind==='memory'?'还没有收藏照片。第一张，慢慢挑。':'信纸还空着，想好了再写也可以。'));return;}
     items.forEach(record=>{
       const item=node('li','saved-item');
-      if(kind==='memory'){const image=node('img','saved-thumbnail');image.src=record.image;image.alt='';image.loading='lazy';item.append(image);}
+      if(kind==='memory'){const image=node('img','saved-thumbnail');if(record.image)image.src=record.image;image.alt='';image.loading='lazy';item.append(image);}
       else {const mark=node('span','saved-letter-mark','✉');mark.dataset.identity=record.identity;mark.setAttribute('aria-hidden','true');item.append(mark);}
       const description=node('div','saved-description');
       const display=kind==='memory'?memoryDisplay(record):record;
       const title=kind==='memory'?display.title:(record.title||'一封信');
-      description.append(node('strong',null,title),node('small',null,[kind==='letter'?record.from:'',display.date].filter(Boolean).join(' · ')||'日期留白'));
+      description.append(node('strong',null,title),node('small',null,[kind==='letter'?(record.from||record.senderName):'',display.date].filter(Boolean).join(' · ')||'日期留白'));
       const actions=node('div','saved-actions');
       // Keep the existing action names stable; richer fallbacks belong to the visible list text.
       const actionTitle=kind==='memory'?(record.caption||'一张照片'):title;
@@ -221,22 +243,25 @@ export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
         if(busy)return;
         actions.replaceChildren(action('确认移除',()=>removeRecord(kind,record.id)),action('保留',()=>actions.replaceChildren(edit,remove)));
         actions.firstElementChild.focus();
-      });remove.setAttribute('aria-label',`移除${actionTitle}`);actions.append(edit,remove);item.append(description,actions);list.append(item);
+      });remove.setAttribute('aria-label',`移除${actionTitle}`);edit.disabled=busy;remove.disabled=busy;actions.append(edit,remove);item.append(description,actions);list.append(item);
     });
   }
-  async function reload(){
-    content=await loadLocalContent();loaded=true;onChange(content);renderList('memory');renderList('letter');
+  function applyContent(next){
+    const before=content;content=next;loaded=true;onChange(content);
+    if(before.memories!==next.memories)renderList('memory');
+    if(before.letters!==next.letters)renderList('letter');
     if(memoryId&&!$('#memory-file').files.length&&!draftPhoto){const current=content.memories.find(item=>item.id===memoryId);if(current)showPreview(current.image);}
   }
+  async function reload(){applyContent(await loadContent());}
   async function removeRecord(kind,id){
     if(busy)return;setBusy(true);let removed=false;
     try{
-      await deleteLocalContent(kind,id);removed=true;
+      await deleteContent(kind,id);removed=true;
       if((kind==='memory'&&memoryId===id)||(kind==='letter'&&letterId===id)){
         try{await clearDraft(kind);}catch{/* A different tab's draft remains protected. */}
         kind==='memory'?resetMemory():resetLetter();
       }
-      await reload();feedback(kind,kind==='memory'?'这张照片已从本机收藏移除。':'这封信已从本机收藏移除。');
+      await reload();feedback(kind,shared?'已从共同空间移除。':kind==='memory'?'这张照片已从本机收藏移除。':'这封信已从本机收藏移除。');
     }catch(error){feedback(kind,removed?'内容已移除，列表暂时未能刷新。请重新打开页面查看。':error.message||'暂时无法移除，请重试。',true);}
     finally{setBusy(false);if(removed)$(`#${kind==='memory'?'photo':'letter'}-tab`).focus();}
   }
@@ -286,7 +311,7 @@ export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
   memoryForm.addEventListener('submit',async event=>{
     event.preventDefault();if(busy)return;setBusy(true);feedback('memory','正在收好照片…');let saved=false;
     try{
-      await saveLocalMemory({id:memoryId||undefined,file:$('#memory-file').files[0]||draftPhoto||undefined,caption:$('#memory-caption').value,alt:$('#memory-alt').value,date:$('#memory-date').value});
+      await saveMemory(submission('memory',!memoryId),percent=>feedback('memory',percent===null?'正在保存照片说明…':`正在上传原图 · ${percent}%`));
       saved=true;const cleared=await clearSubmittedDraft('memory');
       resetMemory();await reload();feedback('memory',cleared?'已放到白丝带上。回到花园，轻点白丝带就能看见。':drafts.memory.conflict?'照片已保存，另一页面的草稿仍保留，请在草稿提示中选择。':'照片已保存；本机草稿暂未清理完成，请先保留页面。',!cleared);
     }catch(error){feedback('memory',saved?'照片已保存，列表暂时未能刷新。请重新打开页面查看。':error.message||'照片还没有保存，请重试。',true);}
@@ -295,20 +320,26 @@ export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
   letterForm.addEventListener('submit',async event=>{
     event.preventDefault();if(busy)return;setBusy(true);feedback('letter','正在收好信件…');let saved=false;
     try{
-      await saveLocalLetter({id:letterId||undefined,title:$('#letter-name').value,body:$('#letter-body').value,from:$('#letter-from').value,date:$('#letter-date').value,identity:$('#letter-identity').value});
+      const editing=Boolean(letterId);
+      await saveLetter(submission('letter',!editing));
       saved=true;const cleared=await clearSubmittedDraft('letter');
-      resetLetter();await reload();feedback('letter',cleared?'已收进本机信箱。回到花园，打开信箱就能读到。':drafts.letter.conflict?'信件已保存，另一页面的草稿仍保留，请在草稿提示中选择。':'信件已保存；本机草稿暂未清理完成，请先保留页面。',!cleared);
-    }catch(error){feedback('letter',saved?'信件已保存，列表暂时未能刷新。请重新打开页面查看。':error.message||'信件还没有保存，请重试。',true);}
+      const message=shared?(editing?'信件修改已存入共同信箱。':'已寄出，两人都可以在信箱中读到。'):'已收进本机信箱。回到花园，打开信箱就能读到。';
+      resetLetter();await reload();feedback('letter',cleared?message:drafts.letter.conflict?'信件已保存，另一页面的草稿仍保留，请在草稿提示中选择。':'信件已保存；本机草稿暂未清理完成，请先保留页面。',!cleared);
+    }catch(error){
+      if(!saved&&error.cause?.code==='409'){requestIds.letter=null;persistDraft('letter');}
+      feedback('letter',saved?'信件已保存，列表暂时未能刷新。请重新打开页面查看。':error.message||'信件还没有保存，请重试。',true);
+    }
     finally{setBusy(false);}
   });
   $('#download-content').addEventListener('click',async()=>{
     if(busy)return;setBusy(true);
-    try{await downloadContentBackup();feedback('backup','备份已交给浏览器下载，请保留好文件。备份包含此浏览器添加的照片和信件。');}
+    try{await downloadContentBackup();feedback('backup',shared?'已开始下载此浏览器的旧版收藏备份。':'备份已交给浏览器下载，请保留好文件。备份包含此浏览器添加的照片和信件。');}
     catch(error){feedback('backup',error.message||'备份暂时未能下载，请重试。',true);}
     finally{setBusy(false);}
   });
   $('#restore-content').addEventListener('click',()=>$('#content-backup-file').click());
   $('#content-backup-file').addEventListener('change',async()=>{
+    if(shared)return;
     const file=$('#content-backup-file').files[0];if(!file||busy)return;setBusy(true);feedback('backup','正在读取备份…');let restored=false;
     try{
       const result=await restoreContentBackup(file);restored=true;await reload();
@@ -323,7 +354,7 @@ export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
       let importError;
       try{
         let result;
-        try{result=await importProvidedPhotos();}catch(error){importError=error;}
+        if(!shared)try{result=await importProvidedPhotos();}catch(error){importError=error;}
         // A failed original import must not hide previously saved personal content.
         await reload();await restoreDrafts();
         if(importError){loaded=false;feedback('backup',importError.message||'原图暂时未能导入，请重新打开页面重试。',true);}
@@ -334,5 +365,6 @@ export function prepareContentEditor({onChange,onOpen=()=>{},onClose=()=>{}}){
     return initialization;
   }
   const ready=initialize();
+  shared?.watch(applyContent);
   return {open,ready};
 }

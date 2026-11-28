@@ -1,14 +1,16 @@
-import {loadSurprises,saveSurprise,completeSurprise,deleteSurprise,decorateArchive,markArchiveSeen,downloadSurprisesBackup,restoreSurprisesBackup} from './surprise-store.js';
+import * as local from './surprise-store.js';
 import './surprises.css';
 
 const make=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 const button=(text,handler,className='surprise-secondary')=>{const node=make('button',className,text);node.type='button';node.addEventListener('click',handler);return node;};
 const kinds={note:'一张纸条',question:'一个小问题',box:'一个惊喜盒'};
-const draftKey='private-universe-surprise-draft-v1';
-const noteDraftKey='private-universe-archive-note-drafts-v1';
-
-export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=>{},requestPlacement}={}){
-  let records=[],view='create',selected=null,editing=null,position=null,archiveIndex=0,returnFocus=null,busy=false,readyLoaded=false;
+export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=>{},requestPlacement,shared,profile}={}){
+  const {loadSurprises,saveSurprise,completeSurprise,deleteSurprise,decorateArchive,markArchiveSeen}=shared||local;
+  const prefix=profile?`private-universe-v2:${profile.id}:`:'';
+  const draftKey=prefix+'private-universe-surprise-draft-v1';
+  const noteDraftKey=prefix+'private-universe-archive-note-drafts-v1';
+  let records=[],view='create',selected=null,editing=null,requestId=null,position=null,archiveIndex=0,returnFocus=null,busy=false,readyLoaded=false;
+  let refreshQueued=false;
   const lockedControls=new Map();
   const dialog=make('dialog','surprise-dialog');dialog.id='surprise-dialog';dialog.setAttribute('aria-labelledby','surprise-heading');
   const surface=make('section','surprise-surface');
@@ -23,9 +25,10 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
   const content=make('div','surprise-content');content.id='surprise-content';
   const status=make('p','surprise-status');status.id='surprise-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const footer=make('footer','surprise-footer');
-  footer.append(make('p',null,'惊喜和档案保存在当前浏览器里。紫绿是署名颜色；这里还没有联网寄送或接收权限。'));
+  footer.append(make('p',null,shared?'两人共用风里的惊喜和长椅档案。':'惊喜和档案保存在当前浏览器里。紫绿是署名颜色；这里还没有联网寄送或接收权限。'));
   const backupActions=make('div','surprise-backup-actions'),backupInput=make('input');backupInput.type='file';backupInput.accept='application/json,.json';backupInput.hidden=true;backupInput.id='surprise-backup-file';
-  backupActions.append(button('下载惊喜与档案备份 ↓',()=>run(async()=>{await downloadSurprisesBackup();message('备份已交给浏览器下载，请保留好文件。');})),button('从备份恢复 ↑',()=>backupInput.click()),backupInput);
+  backupActions.append(button(shared?'下载旧版惊喜与档案 ↓':'下载惊喜与档案备份 ↓',()=>run(async()=>{await local.downloadSurprisesBackup();message('备份已交给浏览器下载，请保留好文件。');})));
+  if(!shared)backupActions.append(button('从备份恢复 ↑',()=>backupInput.click()),backupInput);
   footer.append(backupActions);surface.append(closeButton,header,tabs,content,status,footer);dialog.append(surface);document.querySelector('#app').append(dialog);
   for(const [id,label,kind] of [['leave-surprise','留一个惊喜','create'],['open-archive','翻翻档案册','archive']]){
     const entry=button(label,()=>open(kind),'quiet-button surprise-help-entry');entry.id=id;
@@ -46,10 +49,22 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
     try{await action();}catch(error){message(error.message||'暂时没有收好，请重试。',true);}
     finally{
       setBusy(false);
+      if(refreshQueued)void refreshFromCloud();
       if(dialog.open&&focused&&!focused.isConnected)(focus?.()||content.querySelector('button:not(:disabled),textarea,input')||closeButton)?.focus({preventScroll:true});
     }
   }
-  async function refresh(event){records=await loadSurprises();readyLoaded=true;onWorldChange(records,event);}
+  async function refresh(event){refreshQueued=false;records=await loadSurprises();readyLoaded=true;onWorldChange(records,event);}
+  async function refreshFromCloud(){
+    if(busy){refreshQueued=true;return;}
+    const archiveId=view==='archive'?selected:null;
+    await refresh();
+    if(dialog.open&&view!=='create'){
+      if(archiveId)archiveIndex=Math.max(0,archived().findIndex(item=>item.id===archiveId));
+      const focused=document.activeElement?.id;
+      show(view);
+      if(focused)document.getElementById(focused)?.focus({preventScroll:true});
+    }
+  }
   function close(){if(!busy)dialog.close();}
   function open(kind='create',id){
     if(kind==='surprise'){selected=id;show('read');}else{if(kind==='archive'&&id){selected=id;archiveIndex=Math.max(0,archived().findIndex(item=>item.id===id));}show(kind==='archive'?'archive':kind==='active'?'active':'create');}
@@ -64,7 +79,7 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
   backupInput.addEventListener('change',()=>{
     const file=backupInput.files[0];if(!file)return;
     run(async()=>{
-      const count=await restoreSurprisesBackup(file);
+      const count=await local.restoreSurprisesBackup(file);
       try{await refresh();show(view);message(`已恢复 ${count} 条惊喜与档案，已有内容保留，重复备份不会重复添加。`);}
       catch{message('备份已恢复，列表暂时未能刷新。请重新打开页面查看。',true);}
     }).finally(()=>{backupInput.value='';});
@@ -92,6 +107,7 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
     let saved=(storedDraft&&storedDraft.id===editing?storedDraft:null)||existing||(!editing?storedDraft:null)||{};
     // An archived/removed original must never silently consume an unfinished edit.
     if(editing&&readyLoaded&&!existing){editing=null;saved={...saved,id:undefined};message('原来的惊喜已收起或移除，这份草稿可以另存为一个新的惊喜。');}
+    requestId=!editing&&typeof saved.requestId==='string'?saved.requestId:null;
     const form=make('form','surprise-form');form.id='surprise-form';position=saved.position||position;
     const type=field('这次想留下什么','type',{tag:'select'});
     for(const [value,label] of Object.entries(kinds)){const option=make('option',null,label);option.value=value;type.input.append(option);}type.input.value=saved.type||'note';
@@ -100,7 +116,8 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
     const answer=field('答案 · 可以留空','answer',{tag:'textarea',max:4000});answer.input.value=saved.answer||'';
     const row=make('div','surprise-field-row'),color=field('气球颜色','color',{type:'color'}),owner=field('署名颜色','identity',{tag:'select'});
     color.input.value=saved.color||'#b8a9c7';
-    for(const [value,label] of [['purple','淡紫 · 我'],['green','草绿 · 她']]){const option=make('option',null,label);option.value=value;owner.input.append(option);}owner.input.value=saved.identity||'purple';row.append(color.wrapper,owner.wrapper);
+    const identities=shared?[['purple','淡紫'],['green','草绿']]:[['purple','淡紫 · 我'],['green','草绿 · 她']];
+    for(const [value,label] of identities){const option=make('option',null,label);option.value=value;owner.input.append(option);}owner.input.value=saved.identity||profile?.identity_color||'purple';row.append(color.wrapper,owner.wrapper);
     const placement=make('div','surprise-placement'),positionLabel=make('p','surprise-position-label'),presets=field('也可以选一个熟悉的位置','preset',{tag:'select'});
     for(const [value,label] of [['','在花园里挑位置'],['tree','树旁'],['mailbox','信箱旁'],['creek','溪边']]){const option=make('option',null,label);option.value=value;presets.input.append(option);}
     const coordinates={tree:{x:-5.7,z:1},mailbox:{x:5.5,z:-2.3},creek:{x:1.9,z:2.2}};
@@ -115,12 +132,12 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
     const draftStatus=make('small','surprise-draft-status');draftStatus.setAttribute('role','status');
     const cancel=button(existing?'取消编辑':'放下这份草稿',()=>{
       if(!confirm('要放下这份未保存的惊喜吗？'))return;
-      try{localStorage.removeItem(draftKey);}catch{}editing=null;position=null;content.replaceChildren();renderForm();message('草稿已放下。');
+      try{localStorage.removeItem(draftKey);}catch{}editing=null;requestId=null;position=null;content.replaceChildren();renderForm();message('草稿已放下。');
     });
     const actions=make('div','surprise-form-actions');actions.append(submit,cancel);
     form.append(type.wrapper,name.wrapper,body.wrapper,answer.wrapper,row,placement,actions,draftStatus);content.append(form);
     const updateType=()=>{answer.wrapper.hidden=type.input.value!=='question';body.wrapper.firstElementChild.textContent=type.input.value==='question'?'想问的小问题':type.input.value==='box'?'盒子里藏着的话':'想留下的话';};updateType();
-    function values(){return {id:editing||undefined,type:type.input.value,title:name.input.value,body:body.input.value,answer:answer.input.value,color:color.input.value,identity:owner.input.value,position};}
+    function values(){return {id:editing||undefined,requestId:!editing?requestId||undefined:undefined,type:type.input.value,title:name.input.value,body:body.input.value,answer:answer.input.value,color:color.input.value,identity:owner.input.value,position};}
     function saveDraft(){
       try{localStorage.setItem(draftKey,JSON.stringify(values()));draftStatus.textContent='这份草稿已存于本机。';}
       catch{draftStatus.textContent='草稿暂时未能保存，请先别刷新页面。';}
@@ -130,7 +147,14 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
     if(saved.body)draftStatus.textContent='上次未写完的惊喜还在这里。';
     form.addEventListener('submit',event=>{
       event.preventDefault();run(async()=>{
-        const record=await saveSurprise(values());editing=null;position=null;
+        if(shared&&!editing&&!requestId){requestId=crypto.randomUUID();saveDraft();}
+        let record;
+        try{record=await saveSurprise(values());}
+        catch(error){
+          if(error.cause?.code==='409'){requestId=null;saveDraft();}
+          throw error;
+        }
+        editing=null;requestId=null;position=null;
         try{localStorage.removeItem(draftKey);}catch{}
         try{await refresh({type:'save',id:record.id});show('active');message('惊喜已放进花园。轻点它，想到什么时候再打开。');}
         catch{message('惊喜已保存，列表暂时未能刷新。请重新打开页面查看。',true);}
@@ -180,7 +204,7 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
     }),remove=button('移除',()=>{
       const confirmRemove=button('确认移除',()=>run(async()=>{
         await deleteSurprise(record.id);
-        try{await refresh({type:'remove',id:record.id});show('active');message('这个惊喜已从本机移除。');}
+        try{await refresh({type:'remove',id:record.id});show('active');message(shared?'这个惊喜已从共同空间移除。':'这个惊喜已从本机移除。');}
         catch{message('惊喜已移除，列表暂时未能刷新。请重新打开页面查看。',true);}
       }));
       actions.replaceChildren(confirmRemove,button('保留',()=>{actions.replaceChildren(complete,edit,remove);}));confirmRemove.focus();
@@ -203,7 +227,9 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
     }
     const noteForm=make('form','archive-note-form');noteForm.id='archive-note-form';
     const ownerField=field('这次便签的署名','note-owner',{tag:'select'});
-    for(const [value,label] of [['purple','淡紫 · 我'],['green','草绿 · 她']]){const option=make('option',null,label);option.value=value;ownerField.input.append(option);}
+    const identities=shared?[['purple','淡紫'],['green','草绿']]:[['purple','淡紫 · 我'],['green','草绿 · 她']];
+    for(const [value,label] of identities){const option=make('option',null,label);option.value=value;ownerField.input.append(option);}
+    ownerField.input.value=profile?.identity_color||'purple';
     const noteField=field('留在页边的话','note',{tag:'textarea',rows:3,max:2000});
     const noteDraftStatus=make('small','surprise-draft-status');noteDraftStatus.setAttribute('role','status');
     const draftId=owner=>`${record.id}:${owner}`;
@@ -244,5 +270,6 @@ export function prepareSurprises({onOpen=()=>{},onClose=()=>{},onWorldChange=()=
   });
   show('create');
   const ready=refresh().then(()=>{show(view);message('');}).catch(error=>message(error.message||'惊喜暂时没有打开，请重试。',true));
+  shared?.watch(()=>{void refreshFromCloud();});
   return {ready,open,getWorldRecords:()=>records,dialog};
 }

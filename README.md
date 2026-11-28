@@ -1,5 +1,9 @@
 # PRIVATE UNIVERSE
 
+V2.0 双人云端版使用 Supabase 邮箱验证与实时共享，继续在原 Netlify 站点运行。云端开发用 `npm run dev:cloud`，Netlify 构建用 `npm run build:cloud`。账户绑定、环境变量和验收说明见 [V2.0 部署指南](SUPABASE-SETUP.md)，改动和测试记录见 [V2.0 更新说明](V2.0-RELEASE-NOTES.md)。
+
+以下为现有花园和离线礼物版的使用资料。
+
 给两个人的私人春日花园。PC 展示优先，以 Vite + JavaScript + Three.js 实时渲染，可环绕观察、靠近物件并发现隐藏入口。2026-10-29 已恢复误回退的水深、植被、接触阴影和远景精修，并接入 Blender/MTree 实际制作的中心母树 GLB；保留照片大图和逐封信件阅读。
 
 本次画面收尾进一步调整天空/低云与薄瀑、近景文字对比和阅读排版。白丝带从实际枝头投影位置延展为布质相册，关闭后收回；减少动态效果时直接呈现。用户提供的 10 张原图已导入，添加步骤见 [照片与信件添加指南](CONTENT-GUIDE.md)。

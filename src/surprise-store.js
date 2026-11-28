@@ -31,7 +31,7 @@ function text(value,label,max,{required=false}={}){
 function id(value){if(typeof value!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(value))throw new Error('这条惊喜的编号无效，请重新打开。');return value;}
 function identity(value){if(!['purple','green'].includes(value))throw new Error('请选择淡紫或草绿署名。');return value;}
 function time(value,label){if(!Number.isSafeInteger(value)||value<1)throw new Error(`${label}无效。`);return value;}
-function fields(value){
+export function surpriseFields(value){
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('惊喜的格式无效。');
   if(!['note','question','box'].includes(value.type))throw new Error('请选择纸条、问答或惊喜盒。');
   if(typeof value.color!=='string'||!/^#[a-fA-F0-9]{6}$/.test(value.color))throw new Error('请选择一种气球颜色。');
@@ -71,7 +71,7 @@ export async function loadSurprises(){
   });
 }
 export async function saveSurprise(value){
-  const content=fields(value),recordId=value.id?id(value.id):null;
+  const content=surpriseFields(value),recordId=value.id?id(value.id):null;
   return mutate(recordId,previous=>{
     if(recordId&&!previous)throw new Error('这条惊喜已移除，请重新创建。');
     if(previous?.status==='archived')throw new Error('这段回忆已收进档案，原内容不再改写。');
@@ -120,7 +120,7 @@ export async function restoreSurprisesBackup(file){
   let backup;try{backup=JSON.parse(await file.text());}catch{throw new Error('这个文件不是有效的惊喜备份。');}
   if(backup?.format!=='private-universe-surprises'||backup.version!==1||!Array.isArray(backup.records)||backup.records.length>1000)throw new Error('这个文件不是花园导出的惊喜与档案备份。');
   const seen=new Set(),records=backup.records.map(record=>{
-    const content=fields(record),recordId=id(record.id);if(seen.has(recordId))throw new Error('备份含重复的惊喜编号，未恢复。');seen.add(recordId);
+    const content=surpriseFields(record),recordId=id(record.id);if(seen.has(recordId))throw new Error('备份含重复的惊喜编号，未恢复。');seen.add(recordId);
     if(!['active','archived'].includes(record.status))throw new Error('备份中的惊喜状态无效。');
     return {...content,id:recordId,status:record.status,createdAt:time(record.createdAt,'创建时间'),updatedAt:time(record.updatedAt,'修改时间'),
       completedAt:record.status==='archived'?time(record.completedAt,'完成时间'):null,

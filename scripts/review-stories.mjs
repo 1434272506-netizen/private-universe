@@ -1,3 +1,4 @@
+import {waitForOfflineGarden} from './review-offline-entry.mjs';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -25,7 +26,7 @@ const page=await context.newPage();
 const errors=[],checks=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
-await page.route('**/src/personal-content.js*',route=>route.fulfill({contentType:'text/javascript',body:`export const memories=${JSON.stringify(fixtures.memories)};export const letters=${JSON.stringify(fixtures.letters)};export const providedPhotoImport=${JSON.stringify({id:providedPhotoImport.id,photos:[]})};`}));
+await page.route('**/src/personal-content.js*',route=>route.fulfill({contentType:'text/javascript',body:`export const memories=${JSON.stringify(fixtures.memories)};export const letters=${JSON.stringify(fixtures.letters)};export const photoInspirations={};export const providedPhotoImport=${JSON.stringify({id:providedPhotoImport.id,photos:[]})};`}));
 await page.route('**/fixture-unreadable.jpg',route=>route.fulfill({contentType:'image/jpeg',body:'not an image'}));
 const check=async(name,fn)=>{await fn();checks.push(name);console.log('PASS',name);};
 async function openPlace(place){await page.locator('#help-toggle').click();await page.locator(`[data-place="${place}"]`).click();}
@@ -34,7 +35,7 @@ try{
   await page.goto(process.env.PREVIEW_URL||'http://127.0.0.1:5173/',{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.sceneReady==='true',null,{timeout:90000});
   await waitForContentReady(page);
-  await page.locator('#enter-direct').click();
+  await waitForOfflineGarden(page);
   await openPlace('mailbox');await page.locator('#letter-dialog').waitFor({state:'visible'});
   await page.screenshot({path:'screenshots/stories-fixture-envelopes.png'});
   await check('Letters are selected from separate envelopes',async()=>{
